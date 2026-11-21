@@ -62,6 +62,7 @@ struct Options {
               --from 0 --to N           Render only frames from..<to (a chunk; times stay absolute) — for parallel renders
               --benchmark              Render without writing; reports wall time and fps
               --software               Force software Core Image
+              --measure '[{"text":"SPEAKER","font":"AvenirNext-Bold","size":46,"tracking":3}]'  Core Text widths (px) for sizing plates
               --sfx out.wav --spec '{"synth":"whoosh","duration":0.8}'  Procedural sound effect (see SoundSynth)
             Times are seconds; angles radians; coordinates top-left pixels. No network access.
             """); return
@@ -69,6 +70,7 @@ struct Options {
         do {
             let args = Array(CommandLine.arguments.dropFirst())
             if args.first == "--sfx" { try sfx(args) }
+            else if args.first == "--measure" { try measure(args) }
             else { try await run(Options(args)) }
         }
         catch { FileHandle.standardError.write(Data("mgraphics: \(error)\n".utf8)); exit(1) }
@@ -79,6 +81,20 @@ struct Options {
         let sound = try SoundSynth.render(spec)
         try SoundSynth.writeWAV(sound,to:URL(fileURLWithPath:args[1]))
         print(String(data:try JSONSerialization.data(withJSONObject:["wav":args[1],"duration":sound.duration,"peak_at":sound.peakAt]),encoding:.utf8)!)
+    }
+    /// Typographic advance of each item, so generators size plates and pills from the real text width.
+    static func measure(_ args: [String]) throws {
+        guard args.count == 2, let items = try JSONSerialization.jsonObject(with:Data(args[1].utf8)) as? [[String:Any]] else {
+            throw GraphicsError.invalid("--measure '[{\"text\":\"...\",\"font\":\"AvenirNext-Bold\",\"size\":46,\"tracking\":0}]'")
+        }
+        let out: [[String:Any]] = try items.map { item in
+            guard let text = item["text"] as? String else { throw GraphicsError.invalid("--measure items need text") }
+            let font = item["font"] as? String ?? "HelveticaNeue"
+            guard TextLayout.isAvailable(font) else { throw GraphicsError.invalid("Font not installed or registered: \(font)") }
+            let layout = TextLayout(text,font:font,size:(item["size"] as? NSNumber)?.doubleValue ?? 48,tracking:(item["tracking"] as? NSNumber)?.doubleValue ?? 0)
+            return ["text":text,"width":layout.width,"ascent":layout.ascent,"descent":layout.descent]
+        }
+        print(String(data:try JSONSerialization.data(withJSONObject:out,options:.sortedKeys),encoding:.utf8)!)
     }
     static func run(_ o: Options) async throws {
         let canvas = try Canvas(width:o.width,height:o.height,supersample:o.supersample,gpu:o.gpu), compositor = try Compositor(width:o.width,height:o.height,software:o.software)

@@ -78,6 +78,39 @@ Place clips sequentially, subtracting each dissolve from `at`. Duck the speaker 
 on the narration sound (or by hand with `audio_duck: [[t0, t1, db, ramp]]`, clip-local s). Start a narration line at the
 clip's `at` when the clip opens mid-speech: the ramp then begins before the cut and the first frame is already ducked.
 
+## Montage edits (B-roll, screen renders, narration or music driven)
+
+For event recaps, product shots and screen recordings there is no speaker to follow: frame by hand (`follow: 0`),
+mute the clips, and let a running cursor place them. Camera key `t` is clip-local timeline time, so a 7 s range at
+`speed: 0.5` takes keys up to 14.
+
+```ruby
+clips, cursor = [], 0.0
+clip = lambda do |label, src, inn, out, camera, speed: 1, transition: 0, **extra|
+  at = (cursor - transition).round(3)
+  clips << { label: label, source: src, in: inn, out: out, at: at, speed: speed, stabilize: 0, transition: transition,
+             camera: camera, mute: true }.merge(extra)
+  cursor = (at + (out - inn) / speed).round(3)
+  clips.last
+end
+key  = ->(t, zoom, x = 0.5, y = 0.5, ease: nil) { { t: t, zoom: zoom, follow: 0, x: x, y: y, ease: ease }.compact }
+push = ->(len, z0, z1, x = 0.5, y = 0.5) { [key.(0, z0, x, y), key.(len, z1, x, y, ease: "linear")] }
+
+clip.("cold open", "../source/A.MOV", 12.5, 17.4, push.(4.9, 1.12, 1.22, 0.57, 0.47), mute: false, audio_gain_db: -4)
+walk = clip.("robot walk", "../source/B.MOV", 0.0, 7.0, push.(14.0, 1.08, 1.24, 0.45, 0.55), speed: 0.5, transition: 0.6)
+```
+
+- **Timing comes from the sound.** Place narration lines first (durations from `ffprobe`), or cut on the music's grid
+  (`audio:analyze` beats; at 120 BPM a 0.5 s clip is one beat) and put section changes on its drops and dropouts.
+- **Share times with the titles.** Write the narration starts, clip `at`s and overlay spans to `edit/timing.json` (or
+  `edit/titles/windows.json`) and read them in the title generator, so a retimed cut moves its graphics.
+- **Anchor graphics and cutaways to spoken words.** QA-transcribe each narration line, then
+  `line_start + Media::Titles.word_at("analysis/narration/intro.json", "platform")` starts a chip on that word.
+- **Punch-ins on 1080p sources** (screen recordings, renders) go soft above ~1.3×. Crop burned-in labels fully out or
+  keep them whole.
+- **60 fps deliverable.** Set the EDL `fps: 60` and re-render the overlays at 60 fps into their own directory. Real-time
+  clips from 60 fps sources then use every frame; half-speed shots still show 30 distinct frames per second.
+
 ## Removing fillers, false starts, repeats and pauses (jump cuts)
 
 1. `VERBATIM=1 mv 'edit:transcribe[analysis/transcripts_verbatim,source/A.MOV]'` (one source at a time).

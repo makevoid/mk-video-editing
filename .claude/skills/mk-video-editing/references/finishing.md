@@ -1,4 +1,4 @@
-# Finishing: soundtrack, sound effects and VFX
+# Finishing: soundtrack, sound effects, VFX and thumbnail
 
 Optional passes after the cut is locked. A talk edit usually needs none of them: clean dialogue, a title and an end card are enough. Use them when the brief asks for a music bed, a recap/promo feel, or a punchier opening. Always keep the clean master, and give every finish revision a new output name.
 
@@ -101,6 +101,23 @@ VFX=<name> JOBS=1 mv vfx:render          # then the full video (one heavy job at
 - For footage, prefer quiet effects: a flash or dark dip into a section, a light punch, gentle glow on a title. Glitch, bands, rgb, tv and shake read as music-video styling. Do not stack grain on grainy footage.
 - `bitrate:` in cues.yml sets the encode in bits/s. Use H.264/HEVC for delivery; the VFX pass is the last re-encode before `media:twitter`/`media:youtube`.
 - **Color caveat:** `mvfx` interprets untagged sources as BT.709. A source encoded untagged with ffmpeg's BT.601 default can shift saturated colors (greens most) across the whole video, not only on cued frames. Camera files and `medit` renders are tagged. Check a no-cue frame against the source before a full render.
+
+## Thumbnail
+
+For videos that will be uploaded, make a 1920×1080 thumbnail from the edit itself:
+
+1. **Frame.** Pick a moment with a clear subject and render it graded: `edit:stills[edit/edl.json,edit/review/thumb,12.5]` writes `edit/review/thumb/0012.500.png`.
+   For a sharper source, copy the EDL to `edit/thumb_4k.json` with `width: 3840, height: 2160`, that one clip and
+   `vignette: 0`, and take the still from it.
+2. **Type.** Copy `scripts/tools/graphics/examples/thumbnail.json` to `edit/titles/`: a left scrim, a kicker, a two-line
+   headline and a pill. Keep it to three to five words in heavy type; put the subject on the side the scrim leaves clear.
+3. **Render** one frame over the still:
+   `ONLY=0 SUPERSAMPLE=2 PLATE=edit/review/thumb/0012.500.png mv 'graphics:render[edit/titles/thumbnail.json,output/thumbnail,1,1920,1080,30]'`
+   writes `output/thumbnail/0000.png`. Convert a 1280×720 JPEG for upload with `magick`.
+4. **Check** it at 320 px wide: the headline must still read.
+
+A thumbnail must show what is in the video. Record in `docs/REVIEW.md` anything composited or generated that the
+footage does not contain.
 
 ## Order of passes
 

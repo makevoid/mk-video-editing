@@ -16,9 +16,12 @@ module Media
 
     # jobs > 1 renders a movie as that many frame chunks in parallel mgraphics processes (each frame is a pure function of its
     # time, so chunks match a sequential render), joins them with a stream copy and muxes the audio once.
+    # from/to (frames) render only that window of the scene; scene times stay absolute and the movie starts at `from`.
     def render(scene, out, width:, height:, fps:, frames:, data: {}, only: nil, plate: nil, audio: nil, codec: nil, benchmark: false, coverage: false,
-               supersample: nil, bitrate: nil, jobs: 1, from: 0, glow: nil)
+               supersample: nil, bitrate: nil, jobs: 1, from: 0, to: nil, glow: nil)
       ensure_built
+      last = to || frames
+      raise ArgumentError, "render needs 0 <= from < to <= frames" unless from >= 0 && from < last && last <= frames
       argv = lambda do |movie, sound|
         args = [scene, "--out", movie, "--width", width, "--height", height, "--fps", fps, "--frames", frames]
         args += ["--only", only.join(",")] if only
@@ -34,9 +37,34 @@ module Media
         data.each { |name, path| args += ["--data", "#{name}=#{path}"] }
         args
       end
-      chunks = jobs.to_i > 1 && out.match?(/\.(mp4|mov)\z/i) && !benchmark && !plate ? [jobs.to_i, (frames - from) / 24].min : 1
-      return parallel(argv, out, frames: frames, fps: fps, audio: audio, chunks: chunks, from: from) if chunks > 1
-      JSON.parse(Guard.run(BIN, *argv.call(out, audio)).lines.last)
+      chunks = jobs.to_i > 1 && out.match?(/\.(mp4|mov)\z/i) && !benchmark && !plate ? [jobs.to_i, (last - from) / 24].min : 1
+      return parallel(argv, out, frames: last, fps: fps, audio: audio, chunks: chunks, from: from, ranged: from.positive? || last < frames) if chunks > 1
+      window = to && !only ? ["--to", to] : []
+      JSON.parse(Guard.run(BIN, *argv.call(out, audio), *window).lines.last)
+    end
+
+    # Renders named windows of one scene as separate alpha movies, one at a time. The scene holds every graphic of the
+    # edit on the timeline's clock; windows is { "name" => [from_s, to_s] }. Returns EDL overlay entries (source, at,
+    # duration). Existing movies are kept unless force (delete only what this call re-renders).
+    def windows(scene, windows, dir, width: 1920, height: 1080, fps: 30, codec: "prores4444", supersample: 2, only: nil, force: false)
+      spans = windows.transform_values { |a, b| [(Float(a) * fps).round, (Float(b) * fps).round] }
+      unknown = Array(only) - spans.keys
+      raise ArgumentError, "Unknown window: #{unknown.join(", ")}" if unknown.any?
+      frames = spans.values.map(&:last).max
+      FileUtils.mkdir_p(dir)
+      spans.slice(*(only || spans.keys)).map do |name, (from, to)|
+        out = File.join(dir, "#{name}.mov")
+        File.delete(out) if force && File.exist?(out)
+        render(scene, out, width: width, height: height, fps: fps, frames: frames, from: from, to: to, codec: codec, supersample: supersample)
+        { "name" => name, "source" => out, "at" => (from / fps.to_f).round(4), "duration" => ((to - from) / fps.to_f).round(4), "frames" => to - from }
+      end
+    end
+
+    # Core Text advance (px) of each { text:, font:, size:, tracking: }: size plates and pills from this, not from a
+    # per-character estimate.
+    def measure(items)
+      ensure_built
+      JSON.parse(run(BIN, "--measure", JSON.generate(items), quiet: true)).map { |m| m.fetch("width") }
     end
 
     # Fast draft of a time range for iterating: 1x (no supersampling), 30 fps, seconds from...to of the scene's clock (times stay
@@ -56,7 +84,7 @@ module Media
 
     private
 
-    def parallel(argv, out, frames:, fps:, audio:, chunks:, from: 0)
+    def parallel(argv, out, frames:, fps:, audio:, chunks:, from: 0, ranged: from.positive?)
       raise CommandError, "Output already exists: #{out}" if File.exist?(out)
       parts = "#{out}.parts"
       FileUtils.rm_rf(parts)
@@ -81,7 +109,7 @@ module Media
       File.write(list, files.map { |f, _| "file '#{File.expand_path(f)}'\n" }.join)
       joined = audio ? File.join(parts, "joined#{File.extname(out)}") : out
       run("ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", list, "-c", "copy", joined)
-      if audio && from.positive? # a range: the soundtrack starts at the range's first frame
+      if audio && ranged # a range: the soundtrack starts at the range's first frame
         audio = FFmpeg.new.excerpt(audio, File.join(parts, "range.wav"), from: (from / fps.to_f).round(6), seconds: ((frames - from) / fps.to_f).round(6))
       end
       FFmpeg.new.mux(joined, audio, out) if audio

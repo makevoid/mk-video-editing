@@ -18,7 +18,9 @@ module Toolkit
       "work:watch" => "Show recent worker log entries; LOG_DIR and LIMIT optional",
       "anim:render" => "Render a JSON scene to PNG frames: [scene.json,out,frames,width,height] (local)",
       "graphics:build" => "Build native Swift drawing/composition renderer (macOS 14+)",
-      "graphics:render" => "Native scene: [scene.json,out_dir_or_movie,frames,width,height,fps]; PLATE/AUDIO/CODEC/SUPERSAMPLE/BITRATE/GLOW (gpu default, cg)/JOBS (parallel chunks, default 1) optional",
+      "graphics:render" => "Native scene: [scene.json,out_dir_or_movie,frames,width,height,fps]; PLATE/AUDIO/CODEC/SUPERSAMPLE/BITRATE/GLOW (gpu default, cg)/JOBS (parallel chunks, default 1)/FROM/TO (frame window) optional",
+      "graphics:windows" => "Render named windows of one timeline scene as ProRes 4444 overlays, one at a time: [scene.json,windows.json,out_dir,width,height,fps,name...]; windows.json = {name: [from_s,to_s]}; CODEC/SUPERSAMPLE/FORCE=1 (replace existing)",
+      "graphics:measure" => "Core Text width in px of TEXT='...': [font,size,tracking] (size plates and pills from it)",
       "graphics:preview" => "Fast draft for iterating: [scene.json,out.mp4,from_s,to_s] at 1x, 30 fps (FPS/SUPERSAMPLE/AUDIO/JOBS/WIDTH/HEIGHT/GLOW optional); finals use graphics:render",
       "graphics:benchmark" => "Measure native scene: [scene.json,frames,width,height,fps] (FROM first frame, SUPERSAMPLE), no files written",
       "audio:analyze" => "Beats and energy of a music track or any audio/video: [audio,out_dir] → beats.json, energy.json (local)",
@@ -93,7 +95,14 @@ module Toolkit
         emit Media::Graphics.new.render(a[0], a[1], frames: Integer(a[2]), width: Integer(a[3] || 1920), height: Integer(a[4] || 1080), fps: Float(a[5] || 24),
           plate: ENV["PLATE"], audio: ENV["AUDIO"], codec: ENV["CODEC"], only: ENV["ONLY"]&.split(",")&.map { |v| Integer(v) },
           supersample: ENV["SUPERSAMPLE"]&.then { |v| Integer(v) }, bitrate: ENV["BITRATE"]&.then { |v| Integer(v) }, glow: ENV["GLOW"],
-          jobs: Integer(ENV["JOBS"] || 1))
+          jobs: Integer(ENV["JOBS"] || 1), from: Integer(ENV["FROM"] || 0), to: ENV["TO"]&.then { |v| Integer(v) })
+      when "graphics:windows"
+        required(a, 3)
+        emit Media::Graphics.new.windows(a[0], JSON.parse(File.read(a[1])), a[2], width: Integer(a[3] || 1920), height: Integer(a[4] || 1080), fps: Float(a[5] || 30),
+          codec: ENV["CODEC"] || "prores4444", supersample: Integer(ENV["SUPERSAMPLE"] || 2), only: (a[6..] if a.size > 6), force: ENV["FORCE"] == "1")
+      when "graphics:measure"
+        required(a, 1)
+        emit(width: Media::Graphics.new.measure([{ text: ENV.fetch("TEXT"), font: a[0], size: Float(a[1] || 48), tracking: Float(a[2] || 0) }]).first)
       when "graphics:preview"
         required(a, 4)
         emit Media::Graphics.new.preview(a[0], a[1], from: Float(a[2]), to: Float(a[3]), fps: Float(ENV["FPS"] || 30),

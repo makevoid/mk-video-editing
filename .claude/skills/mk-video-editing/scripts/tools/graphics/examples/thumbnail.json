@@ -1,0 +1,11 @@
+{
+  "version":1,
+  "nodes":[
+    {"type":"rect","x":0,"y":0,"width":1920,"height":1080,"gradient":{"colors":["#04090fff","#04090ff0","#04090fa8","#04090f00"],"from":[0,0],"to":[1350,0]}},
+    {"type":"text","x":96,"y":170,"text":"SERIES OR EVENT","font":"AvenirNext-Bold","size":64,"tracking":18,"fill":"#50AF95"},
+    {"type":"text","x":90,"y":420,"text":"THREE WORD","font":"AvenirNext-Heavy","size":170,"fill":"#ffffff"},
+    {"type":"text","x":90,"y":600,"text":"HEADLINE","font":"AvenirNext-Heavy","size":170,"fill":"#ffffff"},
+    {"type":"rect","x":96,"y":700,"width":620,"height":76,"radius":38,"fill":"#50AF95"},
+    {"type":"text","x":406,"y":752,"text":"SPEAKER OR SUBJECT","font":"AvenirNext-Bold","size":36,"tracking":4,"align":"center","fill":"#04090f"}
+  ]
+}

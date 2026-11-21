@@ -16,7 +16,8 @@ Turn supplied footage into a watchable, consistent edit: the right words in the 
 | Stabilize, track the speaker, reframe 4K wides (pushes, punch-ins, pans), HDR→SDR, deflicker, color match, dissolves, jump cuts | `edit:analyze`, `edit:track`, EDL + `medit` (`edit:render`) | free, local | [footage-editing.md](references/footage-editing.md) |
 | Dialogue cleanup, mix, ducking, loudness | `speech:clean` (`ISOLATE=1` Demucs), `speech:mix`, `speech:measure` | free, local | [footage-editing.md](references/footage-editing.md) |
 | Narration | `voice:tts` (ElevenLabs via Fal) | paid, approved | [credentials.md](references/credentials.md) |
-| Titles, lower thirds, end cards (ProRes 4444 alpha) | `mgraphics` JSON scenes, `graphics:render`, templates in `scripts/tools/graphics/examples/` | free, local | [graphics README](scripts/tools/graphics/README.md) |
+| Titles, lower thirds, end cards, callouts, subtitles (ProRes 4444 alpha) | `mgraphics` JSON scenes, `graphics:render`, `graphics:windows`, `graphics:measure`, `Media::Titles` helpers, templates in `scripts/tools/graphics/examples/` | free, local | [graphics README](scripts/tools/graphics/README.md) |
+| Thumbnail | graded still (`edit:stills`) + `examples/thumbnail.json` | free, local | [finishing.md](references/finishing.md#thumbnail) |
 | Music bed under the edit | EDL `music` (ducked), `music:score` (ElevenLabs Music via Fal), `audio:analyze` for beat timing | paid only if generated | [finishing.md](references/finishing.md) |
 | Sound effects on titles/transitions | `SoundSynth` (`synth:` whoosh, riser, impact, tick…), `sfx:gen`/`sfx:mix` or EDL `sounds` | free (Stable Audio `prompt:` paid) | [finishing.md](references/finishing.md) |
 | Picture effects (flash, dip, punch, glow, lens, streaks…) | `mvfx` cue sheets, `vfx:stills`/`vfx:render` | free, local | [finishing.md](references/finishing.md) |
@@ -84,6 +85,8 @@ Write `edit/build_edl.rb` (see [footage-editing.md](references/footage-editing.m
 
 Remove words and pauses inside a select with `lib/media/cuts.rb`: `Media::Cuts.pause_cuts` (auto-shorten unnatural pauses), `Media::Cuts.segments` (split the select into jump-cut segments, snap boundaries to the quietest point between words, open each segment on a contrasting framing, keep every zoom ≥ 4.5 s), `Media::Cuts.text` (log what each cut removes to `edit/cuts.txt`). Start and end each select in silence and away from camera handling (check shift velocity near the edges). Worked example in [footage-editing.md](references/footage-editing.md#removing-fillers-false-starts-repeats-and-pauses-jump-cuts).
 
+When nobody speaks to camera (B-roll, event recaps, screen recordings or renders under narration or music), the structure comes from the narration lines or the music's sections instead of a transcript: use the [montage pattern](references/footage-editing.md#montage-edits-b-roll-screen-renders-narration-or-music-driven).
+
 ## 5. Audio
 
 `speech:clean[audio/raw/A.wav,audio/clean/A.wav]` (PRESET=room: rumble cut, FFT denoise, mud cut, presence, de-ess, gentle expander, leveler; `ISOLATE=1` for local Demucs vocals). Add narration with `voice:tts` when requested (`MODEL=v4` for Eleven v4). Add a music bed only when the brief asks for one: a supplied track or `music:score`, placed as EDL `music` ([finishing.md](references/finishing.md#soundtrack-music-bed)). Then run `speech:mix[edit/edl.json,audio/mix.wav]`. It mixes the clip audio with crossfades on dissolves (`audio_xfade: 0.15` keeps the last word before a 0.6 s dissolve), `audio_duck` / `duck_clips` under narration, `sounds`, and `music` ducked under all speech (`duck: {mode: "envelope"}` for an exact, look-ahead dip), then applies two-pass loudnorm to −16 LUFS / −1.5 dBTP.
@@ -95,7 +98,7 @@ Remove words and pauses inside a select with `lib/media/cuts.rb`: `Media::Cuts.p
 - `edit:render[edit/edl.json,output/final.mp4]` (JOBS=1). Never overwrite a delivered master.
 - QA before rendering video: `speech:mix`, then `edit:transcribe` the mix and read the words around each clip's `at` (cheap; catches clipped words and lone-word flashes). After the render, re-transcribe the final; log versions and issues in `docs/REVIEW.md`.
 
-Deliver the video, the plan/brief/review docs and a short summary of choices and known issues. Run RSpec profiles from [testing.md](references/testing.md) after changing the toolkit and `swift test` in `tools/graphics` after renderer changes.
+Deliver the video, the plan/brief/review docs and a short summary of choices and known issues. Offer a thumbnail for videos that will be uploaded ([finishing.md](references/finishing.md#thumbnail)). Run RSpec profiles from [testing.md](references/testing.md) after changing the toolkit and `swift test` in `tools/graphics` after renderer changes.
 
 ## Titles
 
@@ -104,6 +107,8 @@ Start from the templates in `scripts/tools/graphics/examples/`: `opening_title.j
 1. Render stills with `ONLY=` over a frame of the shot (`PLATE=`) and check legibility, the safe margin and accents.
 2. Render `CODEC=prores4444 SUPERSAMPLE=2 graphics:render[edit/titles/x.json,edit/titles/x.mov,frames,1920,1080,fps]` at the edit's fps.
 3. Place it as an EDL `overlays` entry, darkening or blurring the plate under an opening card with camera `dim`/`blur`.
+
+**Many graphics (chips, callouts, name tags, subtitles): one timeline scene.** Write `edit/titles/build_overlay.rb` with the `Media::Titles` helpers (`pill`, `callout`, `subtitles`, `slam_text`, `word_at`; `lib/media/titles.rb`). It writes every graphic into one `overlay.json` on the edit's clock (global seconds), with the section spans in `edit/titles/windows.json`. `graphics:windows[edit/titles/overlay.json,edit/titles/windows.json,edit/titles]` renders each span as its own alpha movie, one at a time; place each at its window start. Size plates from `Media::Titles.width` (Core Text, also `graphics:measure`), not from a character count: estimated plates overflowed in two real edits.
 
 The scene format (nodes, tracks, easing, glow, fonts) is in the [graphics README](scripts/tools/graphics/README.md). After renderer changes, run `swift test` in `scripts/tools/graphics` and compare old and new title renders byte for byte.
 

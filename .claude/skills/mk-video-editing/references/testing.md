@@ -22,7 +22,7 @@ The repository root also has `rake setup`, `rake doctor` and `rake test`.
 |---|---|
 | core | Skill metadata and Markdown links; CLI help and task discovery, including that removed music-video tasks stay removed; footage project init and overwrite rejection; literal shell arguments and subprocess errors; plan approval and invalidation; dependency waves; worker journals; local fonts; jump-cut helpers (`Media::Cuts`); Fal adapters (receipts, resume, schema validation, queue errors); credential isolation and the MCP server's task allowlist |
 | media | Footage project init with a linked source; real FFmpeg/ImageMagick/Python audio duration, silence and energy; title rendering from the bundled template; cut detection; timed SFX mix with peak limiting; procedural SFX caching and timing; X/Twitter encode |
-| swift | Native graphics package tests; sparse JSON overlays; Swift VFX renders (cue-on/cue-off pixels, audio and frame preservation, invalid-effect rejection); fast previews; parallel chunk renders identical to sequential ones; Metal shader cues; 60 fps video with 24 fps cues |
+| swift | Native graphics package tests; sparse JSON overlays; Core Text measurement and windowed overlay renders; Swift VFX renders (cue-on/cue-off pixels, audio and frame preservation, invalid-effect rejection); fast previews; parallel chunk renders identical to sequential ones; Metal shader cues; 60 fps video with 24 fps cues |
 
 `swift test` in `scripts/tools/graphics` covers geometry, alpha, text, seeking, JSON validation (removed node types are rejected), GPU glow against Core Graphics, and the video and audio round trips. `swift build -c release --package-path scripts/tools/edit` (or `edit:build`) checks that medit compiles.
 

@@ -82,9 +82,11 @@ The scene format and title templates are in `scripts/tools/graphics/README.md`.
 ONLY=0,60,150 mv 'graphics:render[edit/titles/opening.json,edit/review/opening,300,1920,1080,30]'      # stills
 CODEC=prores4444 SUPERSAMPLE=2 mv 'graphics:render[edit/titles/opening.json,edit/titles/opening.mov,300,1920,1080,30]'
 mv 'graphics:preview[edit/titles/opening.json,output/opening_draft.mp4,0,6]'                               # 1x, 30 fps draft
+mv 'graphics:windows[edit/titles/overlay.json,edit/titles/windows.json,edit/titles,1920,1080,30]'          # one .mov per window
+TEXT='SPEAKER NAME' mv 'graphics:measure[AvenirNext-Bold,40,3]'                                            # width in px
 ```
 
-`graphics:render[scene,out,frames,width,height,fps]` takes `frames` = seconds × fps and accepts `PLATE`, `AUDIO`, `CODEC`, `SUPERSAMPLE`, `BITRATE`, `GLOW=gpu|cg`, `JOBS` and `ONLY`. `graphics:preview` takes `FPS`, `SUPERSAMPLE`, `WIDTH`, `HEIGHT`, `JOBS`, `GLOW` and `AUDIO`. `anim:render` writes PNG frames of a scene, and `graphics:benchmark` reports fps without writing files.
+`graphics:render[scene,out,frames,width,height,fps]` takes `frames` = seconds × fps and accepts `PLATE`, `AUDIO`, `CODEC`, `SUPERSAMPLE`, `BITRATE`, `GLOW=gpu|cg`, `JOBS`, `ONLY` and `FROM`/`TO` (a frame window; scene times stay absolute). `graphics:windows[scene,windows.json,out_dir,width,height,fps,name…]` renders the spans in `windows.json` (`{"name": [from_s, to_s]}`) of one timeline scene to `out_dir/name.mov` (ProRes 4444, `SUPERSAMPLE=2`), sequentially, and prints each window's `at` and `duration` for the EDL; trailing names render only those windows, and `FORCE=1` replaces existing movies. `graphics:measure[font,size,tracking]` prints the Core Text width of `TEXT`. `graphics:preview` takes `FPS`, `SUPERSAMPLE`, `WIDTH`, `HEIGHT`, `JOBS`, `GLOW` and `AUDIO`. `anim:render` writes PNG frames of a scene, and `graphics:benchmark` reports fps without writing files.
 
 ## Music, sound effects and VFX
 

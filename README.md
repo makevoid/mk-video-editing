@@ -140,6 +140,7 @@ mv_edit --project . 'edit:render[edit/edl.json,output/final_v1.mp4]'
 | `speech:clean`, `speech:mix`, `speech:measure` | Dialogue cleanup, timeline mix + loudness, measurements |
 | `voice:tts`, `music:score` | Narration line, music bed (paid, explicit request only) |
 | `graphics:render`, `graphics:preview` | Titles from JSON scenes, fast drafts |
+| `graphics:windows`, `graphics:measure` | Overlay movies cut from one timeline scene; Core Text widths for plates |
 | `sfx:gen`/`sfx:mix`, `vfx:stills`/`vfx:render` | Sound and picture effects from cue sheets |
 | `edit:stills`, `edit:sheet`, `edit:preview` | Review stills, contact sheets, half-res drafts |
 | `edit:render` | Final render of an EDL |
@@ -186,7 +187,7 @@ Tests make no paid calls and need no footage; fixtures are synthesized. Projects
   references/               footage editing, finishing, tasks, testing, credentials
   scripts/mv.rb             Ruby CLI entry point (rake tasks)
   scripts/mcp.rb            MCP server for paid Fal tasks in plugin sessions
-  scripts/lib/media/        edit, speech, cuts, guard, ffmpeg, graphics, sfx, vfx
+  scripts/lib/media/        edit, speech, cuts, guard, ffmpeg, graphics, titles, sfx, vfx
   scripts/lib/fal/          Fal client + ElevenLabs TTS/Music and Stable Audio SFX adapters
   scripts/lib/workflow/     plan approval, parallel sub-agent waves, progress journal
   scripts/tools/edit/       medit — Swift footage editor
