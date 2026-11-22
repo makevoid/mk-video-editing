@@ -73,6 +73,127 @@ module Media
       { out: out, samples: samples.size, detections: candidates.size, gaps: gaps, span: [times.first, times.last] }
     end
 
+    # Face tools are not part of the default workflow: use them when the brief asks for them or needs them (naming people
+    # from crops, a subject edit:track cannot follow), not on every edit.
+    # Face boxes of still images through medit (Apple Vision, tiled so 60–150 px faces in 4K wides are found):
+    # { path => [{ "x", "y", "w", "h", "conf" }, ...] } in pixels, top-left origin, largest first.
+    def faces(images, tiles: 3, min: 40)
+      ensure_built
+      JSON.parse(run(BIN, "faces", *images, "--tiles", tiles, "--min", min, quiet: true).lines.last).fetch("faces")
+    end
+
+    # A padded square crop per detected face → dir/<image>_<n>.jpg, for identifying who is who at intake.
+    def face_crops(detections, dir, pad: 2.0, size: 512)
+      FileUtils.mkdir_p(dir)
+      detections.flat_map do |image, boxes|
+        boxes.each_with_index.map do |f, i|
+          side = ([f["w"], f["h"]].max * pad).round
+          x, y = (f["x"] + f["w"] / 2 - side / 2).round, (f["y"] + f["h"] / 2 - side / 2).round
+          out = File.join(dir, "#{File.basename(image, ".*")}_#{i + 1}.jpg")
+          run("magick", image, "-crop", format("%dx%d%+d%+d", side, side, x, y), "+repage", "-resize", "#{size}x#{size}", "-quality", "90", out, quiet: true)
+          out
+        end
+      end
+    end
+
+    # Subject track from FACE detections, for people body detection cannot follow (a speaker seen over a seated
+    # audience, where only head and shoulders are visible; group shots at an event). Samples full-resolution frames
+    # every `step` s, detects faces and follows the one nearest to seed ("x,y", normalized frame point at `from`).
+    # Writes a FRAME-space track ({"space":"frame","samples":[[t,x,y,w,h],...]}) for clips rendered with stabilize 0;
+    # the box is the face grown to a head-and-shoulders bust, so camera `fit` means bust height / crop height.
+    # Without a seed it returns the faces of the first sampled frame, to choose one.
+    def face_track(source, out, seed: nil, from: 0.0, to: nil, step: 0.5, tiles: 4, min: 45, reach: 0.05)
+      dur = FFmpeg.new.summary(source)[:duration].to_f
+      to = [to || dur, dur].min
+      Dir.mktmpdir("facetrack") do |dir|
+        span = seed ? to - from : step
+        heavy { run("ffmpeg", "-nostdin", "-v", "error", "-y", "-ss", from, "-t", span, "-i", source, "-vf", "fps=#{1.0 / step}", "-q:v", "3", File.join(dir, "%05d.jpg")) }
+        frames = Dir[File.join(dir, "*.jpg")].sort
+        raise CommandError, "No frames in #{source} from #{from} s" if frames.empty?
+        frame = FFmpeg.new.summary(frames.first)[:video] # the extracted frame, so phone rotation is already applied
+        w, h = frame[:w].to_f, frame[:h].to_f
+        found = heavy { faces(frames, tiles: tiles, min: min) }
+        norm = frames.map { |f| found.fetch(f, []).map { |b| [(b["x"] + b["w"] / 2) / w, (b["y"] + b["h"] / 2) / h, b["w"] / w, b["h"] / h, b["conf"]] } }
+        unless seed
+          return { faces: norm.first.map { |cx, cy, fw, _fh, conf| { seed: "#{cx.round(3)},#{cy.round(3)}", face_px: (fw * w).round, conf: conf } },
+                   at: from, next: "pass SEED=x,y of the subject" }
+        end
+        samples = self.class.follow_faces(norm, seed: seed.to_s.split(",").map(&:to_f), from: from, step: step, reach: reach)
+        raise CommandError, "No face followed from seed #{seed} in #{source}; list the faces by leaving SEED out" if samples.empty?
+        FileUtils.mkdir_p(File.dirname(out))
+        File.write(out, JSON.generate({ "source" => source, "space" => "frame", "kind" => "face", "samples" => self.class.bust_track(samples) }))
+        expected = ((to - from) / step).floor
+        xs, ys = samples.map { |s| s[1] }, samples.map { |s| s[2] }
+        { out: out, samples: samples.size, expected: expected, gaps: expected - samples.size, x_range: xs.minmax.map { |v| v.round(3) },
+          y_range: ys.minmax.map { |v| v.round(3) }, face_px: (samples.sum { |s| s[3] } / samples.size * w).round }
+      end
+    end
+
+    # frames: per sampled frame, the faces as [cx, cy, w, h] (normalized). Follows one face from seed [x, y] by
+    # continuity (nearest centre within reach, similar size) and median-filters single-frame jumps to a neighbour.
+    # Returns [[t, cx, cy, w, h], ...] for the frames where it was found.
+    def self.follow_faces(frames, seed:, from: 0.0, step: 0.5, reach: 0.05, speed: 0.12)
+      prev, last_t, size, samples = seed, from, nil, []
+      frames.each_with_index do |faces, i|
+        t = from + i * step
+        cands = size ? faces.select { |c| c[2].between?(size * 0.6, size * 1.6) } : faces
+        pick = cands.min_by { |c| Math.hypot(c[0] - prev[0], c[1] - prev[1]) }
+        next unless pick && Math.hypot(pick[0] - prev[0], pick[1] - prev[1]) <= reach + speed * (t - last_t)
+        prev, last_t = pick.first(2), t
+        size = size ? size * 0.8 + pick[2] * 0.2 : pick[2]
+        samples << [t, *pick.first(4)]
+      end
+      med = ->(a, b, c) { [a, b, c].sort[1] }
+      samples.each_index.map do |i|
+        a, b, c = samples[[i - 1, 0].max], samples[i], samples[[i + 1, samples.size - 1].min]
+        [b[0], *(1..4).map { |k| med.(a[k], b[k], c[k]) }]
+      end
+    end
+
+    # Face samples [[t, cx, cy, w, h]] → medit track boxes [[t, x, y, w, h]] (top-left) of the head-and-shoulders bust:
+    # 2.6 × the face width, 3 × its height, starting 0.9 face heights above the face centre.
+    def self.bust_track(samples)
+      samples.map do |t, cx, cy, fw, fh|
+        bw, bh = fw * 2.6, fh * 3.0
+        [t.round(3), (cx - bw / 2).round(4), (cy - fh * 0.9).round(4), bw.round(4), bh.round(4)]
+      end
+    end
+
+    # Colour continuity of a rendered EDL: the mean colour of every clip's middle frame in `video`, its warmth (R − B)
+    # and luma (0–255), and how far each is from the median of the 2 × `neighbours` nearest clips. A clip more than
+    # `threshold` away is flagged cold / warm: usually a shot whose white balance needs its own grade. A change of
+    # scene (indoors to garden) is flagged too, so read the flags against the cut. Run it on the clean master: titles
+    # and effects tint the frame.
+    def tone(edl, video, threshold: 15.0, neighbours: 2)
+      doc = JSON.parse(File.read(edl))
+      rows = doc.fetch("clips").sort_by { |c| c["at"].to_f }.map do |c|
+        dur = (c["out"].to_f - c["in"].to_f) / c.fetch("speed", 1).to_f
+        t = c["at"].to_f + dur / 2
+        rgb = run("ffmpeg", "-v", "error", "-ss", t.round(3), "-i", video, "-frames:v", "1", "-vf", "scale=1:1:flags=area", "-f", "rawvideo", "-pix_fmt", "rgb24", "-", quiet: true).bytes
+        raise CommandError, "No frame at #{t.round(2)} s in #{video}" unless rgb.size == 3
+        { at: c["at"].to_f.round(3), duration: dur.round(3), source: c["source"], rgb: rgb }
+      end
+      clips = self.class.tone_report(rows, threshold: threshold, neighbours: neighbours)
+      { video: video, clips: clips, flagged: clips.select { |c| c[:flag] }.sort_by { |c| -c[:warmth_delta].abs }.map { |c| c.slice(:at, :source, :flag, :warmth_delta) } } # worst first
+    end
+
+    def self.tone_report(rows, threshold: 15.0, neighbours: 2)
+      median = ->(xs) { s = xs.sort; s.size.odd? ? s[s.size / 2].to_f : (s[s.size / 2 - 1] + s[s.size / 2]) / 2.0 }
+      measured = rows.map do |row|
+        r, g, b = row[:rgb]
+        row.merge(warmth: r - b, luma: (0.2126 * r + 0.7152 * g + 0.0722 * b).round(1))
+      end
+      measured.each_with_index.map do |row, i|
+        # The 2 × neighbours nearest clips: at either end of the timeline the window shifts inwards instead of shrinking,
+        # so one odd clip next to the first or last one does not make that one look like the outlier.
+        near = measured.each_index.reject { |j| j == i }.min_by(neighbours * 2) { |j| [(j - i).abs, j] }.map { |j| measured[j] }
+        next row.merge(warmth_delta: 0.0, luma_delta: 0.0, flag: nil) if near.empty?
+        dw = (row[:warmth] - median.(near.map { |n| n[:warmth] })).round(1)
+        dl = (row[:luma] - median.(near.map { |n| n[:luma] })).round(1)
+        row.merge(warmth_delta: dw, luma_delta: dl, flag: dw <= -threshold ? "cold" : (dw >= threshold ? "warm" : nil))
+      end
+    end
+
     # Summary of an analysis for grading and deflicker decisions: median luma percentiles, mean color, ripple strength.
     def stats(analysis, from: nil, to: nil)
       a = JSON.parse(File.read(analysis))

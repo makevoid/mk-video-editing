@@ -14,12 +14,15 @@ Turn supplied footage into a watchable, consistent edit: the right words in the 
 | --- | --- | --- | --- |
 | Word transcripts, filler/false-start/pause detection | `edit:transcribe` (mlx-whisper), `speech:flow` | free, local | [footage-editing.md](references/footage-editing.md) |
 | Stabilize, track the speaker, reframe 4K wides (pushes, punch-ins, pans), HDR→SDR, deflicker, color match, dissolves, jump cuts | `edit:analyze`, `edit:track`, EDL + `medit` (`edit:render`) | free, local | [footage-editing.md](references/footage-editing.md) |
+| Faces, **only when required, asked for, or clearly very useful for the brief**: who is who, a subject body detection misses | `edit:faces` (`CROPS=dir`), `edit:facetrack` | free, local | [footage-editing.md](references/footage-editing.md#faces) |
+| Colour continuity of the cut (a shot that reads blue next to its neighbours) | `edit:tone` | free, local | [footage-editing.md](references/footage-editing.md#colour-continuity) |
 | Dialogue cleanup, mix, ducking, loudness | `speech:clean` (`ISOLATE=1` Demucs), `speech:mix`, `speech:measure` | free, local | [footage-editing.md](references/footage-editing.md) |
 | Narration | `voice:tts` (ElevenLabs via Fal) | paid, approved | [credentials.md](references/credentials.md) |
 | Titles, lower thirds, end cards, callouts, subtitles (ProRes 4444 alpha) | `mgraphics` JSON scenes, `graphics:render`, `graphics:windows`, `graphics:measure`, `Media::Titles` helpers, templates in `scripts/tools/graphics/examples/` | free, local | [graphics README](scripts/tools/graphics/README.md) |
 | Thumbnail | graded still (`edit:stills`) + `examples/thumbnail.json` | free, local | [finishing.md](references/finishing.md#thumbnail) |
 | Music bed under the edit | EDL `music` (ducked), `music:score` (ElevenLabs Music via Fal), `audio:analyze` for beat timing | paid only if generated | [finishing.md](references/finishing.md) |
-| Sound effects on titles/transitions | `SoundSynth` (`synth:` whoosh, riser, impact, tick…), `sfx:gen`/`sfx:mix` or EDL `sounds` | free (Stable Audio `prompt:` paid) | [finishing.md](references/finishing.md) |
+| Sound effects on titles/transitions | `SoundSynth` (`synth:` whoosh, riser, impact, tick…), described sounds (`prompt:`, ElevenLabs Sound Effects v3 via Fal), `sfx:gen`/`sfx:mix` or EDL `sounds` | free (`prompt:` paid) | [finishing.md](references/finishing.md) |
+| Cut-out of drawn or generated art on a flat key colour (RGBA PNG for a title scene) | `image:key` | free, local | [finishing.md](references/finishing.md#art-on-a-key-colour) |
 | Picture effects (flash, dip, punch, glow, lens, streaks…) | `mvfx` cue sheets, `vfx:stills`/`vfx:render` | free, local | [finishing.md](references/finishing.md) |
 | Delivery encodes | `media:twitter`, `media:youtube`, `media:faststart` | free, local | [tasks.md](references/tasks.md) |
 | Parallel sub-agents on independent jobs | `work:next`/`work:accept`/`work:log`/`work:watch` | free | [tasks.md](references/tasks.md#approval-waves-and-progress) |
@@ -89,12 +92,13 @@ When nobody speaks to camera (B-roll, event recaps, screen recordings or renders
 
 ## 5. Audio
 
-`speech:clean[audio/raw/A.wav,audio/clean/A.wav]` (PRESET=room: rumble cut, FFT denoise, mud cut, presence, de-ess, gentle expander, leveler; `ISOLATE=1` for local Demucs vocals). Add narration with `voice:tts` when requested (`MODEL=v4` for Eleven v4). Add a music bed only when the brief asks for one: a supplied track or `music:score`, placed as EDL `music` ([finishing.md](references/finishing.md#soundtrack-music-bed)). Then run `speech:mix[edit/edl.json,audio/mix.wav]`. It mixes the clip audio with crossfades on dissolves (`audio_xfade: 0.15` keeps the last word before a 0.6 s dissolve), `audio_duck` / `duck_clips` under narration, `sounds`, and `music` ducked under all speech (`duck: {mode: "envelope"}` for an exact, look-ahead dip), then applies two-pass loudnorm to −16 LUFS / −1.5 dBTP.
+`speech:clean[audio/raw/A.wav,audio/clean/A.wav]` (PRESET=room: rumble cut, FFT denoise, mud cut, presence, de-ess, gentle expander, leveler; `ISOLATE=1` for local Demucs vocals). Add narration with `voice:tts` when requested (`MODEL=v4` for Eleven v4; `TTS_LANGUAGE=it` pins the language of a non-English script). Add a music bed only when the brief asks for one: a supplied track or `music:score`, placed as EDL `music` ([finishing.md](references/finishing.md#soundtrack-music-bed)). Then run `speech:mix[edit/edl.json,audio/mix.wav]`. It mixes the clip audio with crossfades on dissolves (`audio_xfade: 0.15` keeps the last word before a 0.6 s dissolve), `audio_duck` / `duck_clips` under narration, `sounds`, and `music` ducked under all speech (`duck: {mode: "envelope"}` for an exact, look-ahead dip), then applies two-pass loudnorm to −16 LUFS / −1.5 dBTP.
 
 ## 6. Review, render, deliver
 
 - `DEBUG=1 edit:stills[edit/edl.json,edit/review/vN,t1,t2,...]` — each still plus the full source frame with crop (red), subject (green) and safe area (yellow). Check framing, headroom, foreground intrusions, exposure/WB continuity across cuts.
 - `edit:sheet` contact sheets; `edit:preview[edl,out.mp4,from,to]` half-res drafts of changed ranges.
+- `edit:tone[edit/edl.json,output/draft.mp4]` on a draft or the master lists clips that are colder or warmer than the ones around them; give those a grade of their own.
 - `edit:render[edit/edl.json,output/final.mp4]` (JOBS=1). Never overwrite a delivered master.
 - QA before rendering video: `speech:mix`, then `edit:transcribe` the mix and read the words around each clip's `at` (cheap; catches clipped words and lone-word flashes). After the render, re-transcribe the final; log versions and issues in `docs/REVIEW.md`.
 

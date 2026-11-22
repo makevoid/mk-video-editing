@@ -10,8 +10,13 @@ module Media
   #   source: / out:          the video to add sounds to (only read) and the new file
   #   rel_db:                 default level of a cue, in dB relative to the music's loudness under it (−4 ≈ clearly audible, still under it)
 #   peak_db / max_gain_db:  caps: a cue never peaks above peak_db (−6) nor gets boosted more than max_gain_db (+18)
-  #   sounds: { name => { prompt:, duration:, seed:, negative: } }   generated with fal stable-audio-3 SFX (Fal::Models::StableAudioSfx),
-  #           or { tone: Hz, duration: }: a steady sine synthesized with ffmpeg (a monitor flatline; the model only makes rhythmic beeps)
+  #   sounds: { name => { prompt: "description", duration:, influence:, take: } }   generated with ElevenLabs Sound Effects v3
+  #              on fal (Fal::Models::ElevenSfx, the default model; paid): description ≤ 450 characters, duration 0.5–30 s
+  #              (omit: the model picks), influence 0–1 (higher = more literal, default 0.4). The endpoint has no seed: raise
+  #              take: to pay for another version of the same description.
+  #           or { prompt:, model: stable, duration:, seed:, negative: }: fal stable-audio-3 SFX (Fal::Models::StableAudioSfx),
+  #              seeded and repeatable. `model:` at the top of the sheet changes the default for every prompt: sound.
+  #           or { tone: Hz, duration: }: a steady sine synthesized with ffmpeg (a monitor flatline; the models only make rhythmic beeps)
   #           or { synth: whoosh|riser|reverse|impact|subdrop|tick|type|zap|glitch|shimmer, duration:, seed:, knobs }: procedural,
   #              free and offline (Swift SoundSynth through mgraphics --sfx; see tools/graphics/Sources/MotionGraphics/Synth.swift)
   #   cues:   [{ at: song s, sound:, rel_db:, rate: (pitch/speed), len: (s, cut + fade), fade: (s) }, ...]
@@ -45,9 +50,12 @@ module Media
                  { "tone" => spec["tone"], "duration" => spec.fetch("duration", 2) }
                elsif spec["synth"]
                  spec.to_h { |k, v| [k.to_s, v] }
-               else
+               elsif model_of(spec) == "stable"
                  { "prompt" => spec.fetch("prompt"), "duration" => spec.fetch("duration", 2), "seed" => spec["seed"],
-                   "negative_prompt" => spec["negative"] || config["negative"] }
+                   "negative_prompt" => spec["negative"] || config["negative"] } # no model key: sidecars written before the default changed stay valid
+               else
+                 { "prompt" => (spec["prompt"] || spec.fetch("eleven")).strip, "duration" => spec["duration"], "influence" => spec.fetch("influence", 0.4),
+                   "take" => spec.fetch("take", 1), "model" => "eleven" }
                end
         meta = File.join(dir, "sounds", "#{sound}.json")
         have = File.exist?(meta) && File.exist?(wav(sound)) ? JSON.parse(File.read(meta)) : {}
@@ -67,6 +75,17 @@ module Media
         end
         warn "[sfx] #{sound} generating…"
         client ||= Fal::Client.new
+        if want["model"] == "eleven"
+          res = new_take(want["take"] > 1) do
+            Fal::Models::ElevenSfx.new(client: client).generate(text: want["prompt"], duration: want["duration"], prompt_influence: want["influence"])
+          end
+          url = res.output.dig("audio", "url")
+          mp3 = wav(sound).sub(/\.wav\z/, ".mp3")
+          client.download(url, mp3)
+          run("ffmpeg", "-y", "-v", "error", "-i", mp3, "-ac", "2", "-ar", "48000", "-c:a", "pcm_s16le", wav(sound))
+          File.write(meta, JSON.pretty_generate(want.merge("request_id" => res.request_id, "url" => url)))
+          next sound
+        end
         model ||= Fal::Models::StableAudioSfx.new(client: client)
         res = model.generate(prompt: want["prompt"], duration: want["duration"], seed: want["seed"],
                              negative_prompt: want["negative_prompt"], output_format: "wav")
@@ -96,5 +115,27 @@ module Media
     end
 
     def path(file) = File.join(dir, file)
+
+    MODELS = %w[eleven stable].freeze
+
+    # The generator of a described sound: its own model:, else the sheet's, else ElevenLabs Sound Effects v3.
+    # (eleven: "description" is accepted as another spelling of prompt: with the default model.)
+    def model_of(spec)
+      model = (spec["model"] || (spec["eleven"] ? "eleven" : config["model"]) || "eleven").to_s
+      MODELS.include?(model) ? model : raise(ArgumentError, "sfx model must be one of #{MODELS.join(", ")}; got #{model}")
+    end
+
+    private
+
+    # Identical requests resume from their receipt (Fal::Client#run). A further take of the same description must skip
+    # it, for that one request only.
+    def new_take(fresh)
+      return yield unless fresh
+      saved = ENV["NEW_REQUEST"]
+      ENV["NEW_REQUEST"] = "1"
+      yield
+    ensure
+      saved ? ENV["NEW_REQUEST"] = saved : ENV.delete("NEW_REQUEST") if fresh
+    end
   end
 end

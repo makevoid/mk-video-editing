@@ -10,7 +10,7 @@ module Toolkit
   # editing, and recording the user's approval stay in the ordinary Ruby CLI.
   class CredentialTasks
     TASKS = %w[doctor voice:tts music:score sfx:gen].freeze
-    OPTIONS = %w[RUN ONLY FORCE NEW_REQUEST SFX VOICE SPEED STABILITY STYLE MODEL].freeze
+    OPTIONS = %w[RUN ONLY FORCE NEW_REQUEST SFX VOICE SPEED STABILITY STYLE MODEL TTS_LANGUAGE].freeze
     OUTPUT_LIMIT = 20_000
     MAX_RUNNING = 10
     PLUGIN_KEY = "FAL_AI_API_KEY_PLUGIN"

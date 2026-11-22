@@ -46,10 +46,10 @@ project installs gems and builds the Swift tools — about a minute on a cold ca
 | **Picture** | HLG/HDR → Rec.709, per-tile LED/mains deflicker, per-clip exposure and white-balance match, optional stabilization |
 | **Audio** | Rumble/denoise/de-ess/leveler, optional Demucs isolation, ducking and crossfades, two-pass −16 LUFS / −1.5 dBTP |
 | **Graphics** | Native Swift renderer for titles, lower thirds and end cards (ProRes 4444 alpha), editable JSON templates |
-| **Finishing** | Optional music bed with beat analysis, procedural SFX, Core Image / Metal effects |
+| **Finishing** | Optional music bed with beat analysis, procedural and described SFX, Core Image / Metal effects |
 | **Delivery** | H.264/HEVC masters, X/Twitter and YouTube encodes |
 
-Optional paid extras — ElevenLabs narration and music via Fal — run only on explicit request.
+Optional paid extras — ElevenLabs narration, music and sound effects via Fal — run only on explicit request.
 
 ## How it works
 
@@ -142,6 +142,9 @@ mv_edit --project . 'edit:render[edit/edl.json,output/final_v1.mp4]'
 | `graphics:render`, `graphics:preview` | Titles from JSON scenes, fast drafts |
 | `graphics:windows`, `graphics:measure` | Overlay movies cut from one timeline scene; Core Text widths for plates |
 | `sfx:gen`/`sfx:mix`, `vfx:stills`/`vfx:render` | Sound and picture effects from cue sheets |
+| `image:key` | Flat-key art cut out to RGBA for title scenes |
+| `edit:tone` | Colour continuity of the cut: clips colder or warmer than their neighbours |
+| `edit:faces`, `edit:facetrack` | Face boxes and crops, face-based subject tracks (only when the brief needs them) |
 | `edit:stills`, `edit:sheet`, `edit:preview` | Review stills, contact sheets, half-res drafts |
 | `edit:render` | Final render of an EDL |
 | `media:twitter`, `media:youtube` | Upload encodes |
@@ -188,12 +191,12 @@ Tests make no paid calls and need no footage; fixtures are synthesized. Projects
   scripts/mv.rb             Ruby CLI entry point (rake tasks)
   scripts/mcp.rb            MCP server for paid Fal tasks in plugin sessions
   scripts/lib/media/        edit, speech, cuts, guard, ffmpeg, graphics, titles, sfx, vfx
-  scripts/lib/fal/          Fal client + ElevenLabs TTS/Music and Stable Audio SFX adapters
+  scripts/lib/fal/          Fal client + ElevenLabs TTS/Music/Sound Effects and Stable Audio SFX adapters
   scripts/lib/workflow/     plan approval, parallel sub-agent waves, progress journal
   scripts/tools/edit/       medit — Swift footage editor
   scripts/tools/graphics/   mgraphics — Swift motion-graphics renderer + title templates
   scripts/tools/vfx/        mvfx — Swift video effects
-  scripts/tools/python/     speech flow, transcription, Demucs, beats, cut detection, SFX mix
+  scripts/tools/python/     speech flow, transcription, Demucs, beats, cut detection, SFX mix, chroma key
   scripts/spec/             RSpec suite
 Brewfile                    command-line prerequisites
 Rakefile                    rake setup / doctor / test

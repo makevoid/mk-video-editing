@@ -6,6 +6,7 @@ let usage = """
 medit analyze SOURCE --out analysis.json [--tiles 16x18] [--detect-every 0.1] [--register-region x0,y0,x1,y1] [--detect-region x0,y0,x1,y1] [--from S] [--to S]
 medit render EDL.json --out movie.mp4 [--from S] [--to S] [--audio mix.wav|--no-audio] [--bitrate BPS] [--codec h264|hevc]
 medit stills EDL.json --out DIR --times 1.5,10,42 [--debug]
+medit faces IMAGE... [--tiles 3] [--min 40]
 """
 
 struct Args {
@@ -66,6 +67,14 @@ struct Args {
                     let times = (args.options["--times"] ?? "0").split(separator:",").compactMap { Double($0) }.sorted()
                     result = try await renderer.stills(dir:URL(fileURLWithPath:out),times:times,debug:args.flags.contains("--debug"))
                 }
+            case "faces": // face boxes of still images, tiled so small faces in wide frames are found
+                guard !args.positional.isEmpty else { throw GraphicsError.invalid(usage) }
+                var d = FaceDetector()
+                if let t = args.options["--tiles"] { guard let n = Int(t), (1...8).contains(n) else { throw GraphicsError.invalid("--tiles 1..8") }; d.tiles = n }
+                if let m = try args.double("--min") { d.minSize = max(1,m) }
+                var faces: [String:Any] = [:]
+                for path in args.positional { faces[path] = try d.detect(path:path) }
+                result = ["faces":faces]
             case "selftest": // phase correlation sign/scale check on a real frame: content moved right 6.4 px, down 3.2 px
                 guard let src = args.positional.first else { throw GraphicsError.invalid("medit selftest SOURCE") }
                 let source = try await FootageSource(url:URL(fileURLWithPath:src)), img = try source.frame(at:1)

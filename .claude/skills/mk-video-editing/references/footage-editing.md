@@ -11,6 +11,9 @@ picture pipeline, the MotionGraphics compositor/encoder. It reads an **EDL JSON*
 | `edit:analyze[src,out.json]` | One decode pass: stabilization path (FFT phase correlation, sub-pixel, re-anchored), 16×18 flicker tiles, luma percentiles, mean RGB, Vision people boxes. `REGION`, `DETECT_REGION`, `DETECT_EVERY`, `FROM`/`TO`. |
 | `edit:track[analysis,out.json]` | Speaker track. World space by default (stabilization removed); `SPACE=frame` for clips rendered with `stabilize: 0`. `SEED=x,y`, `STAGE=ymin,ymax`, `SIZE=hmin,hmax`. |
 | `edit:stats[analysis,from,to]` | Exposure/color/ripple summary. |
+| `edit:faces[out.json,img...]` | Face boxes of stills, tiled so small faces are found; `CROPS=dir` writes a crop per face ([Faces](#faces)). |
+| `edit:facetrack[src,out.track.json]` | Frame-space track from face detections for `stabilize: 0` clips; `SEED=x,y`, `FROM`/`TO`, `STEP` ([Faces](#faces)). |
+| `edit:tone[edl,video]` | Warmth and luma of each clip of a rendered video against its neighbours ([Colour continuity](#colour-continuity)). |
 | `edit:transcribe[dir,src...]` | Local mlx-whisper word transcripts. `VERBATIM=1` primes Whisper with a disfluent prompt so it writes fillers (um, uh) it normally drops — use for `speech:flow`. |
 | `speech:flow[transcript,audio,out.json]` | Speech-flow detector: fillers, untranscribed hums, repeats, possible false starts, unnatural pauses, each with a proposed `cut`; plus `words` (speech centroids), `speech_runs` and a 10 ms `energy` curve for snapping cuts. Writes `out.txt` (phrases with pause lengths + markers) to read. |
 | `edit:stills[edl,dir,t...]` | Review PNGs; `DEBUG=1` adds the source frame with crop/subject/safe outlines. |
@@ -140,6 +143,44 @@ segs = Media::Cuts.segments(inn:, out:, cuts:, beats:, flow: fl,
    list consecutive `camera` keys with different zoom/fit and their interval; anything under 4 s is a visible snap.
 4. QA before rendering video: `speech:mix`, then `edit:transcribe` the mix and read the words around each clip `at`.
    Fix boundaries from the `energy` curve (print `flow["energy"]["db"]` around the cut) when a word is clipped.
+
+## Faces
+
+**Not a default step.** `edit:analyze` + `edit:track` (bodies) is the normal way to follow a subject. Use the face
+tools only when the brief requires them, the user asks for them, or they are clearly very useful for what was asked:
+the user wants people identified or named, or a named subject must be followed where body detection fails. Do not
+crop or catalogue faces on an edit that does not need it.
+
+- **Who is who (when the brief names people to identify).** Take a frame per clip (`media:frame`) and run
+  `CROPS=characters mv 'edit:faces[analysis/faces.json,analysis/frames/a.png,analysis/frames/b.png]'`. It writes a
+  padded crop per face. Show the crops to the user to name people before writing lower thirds; never guess a name
+  from a face. Vision downsamples a 4K frame, so the frame is also scanned in overlapping tiles (`TILES=3`); `MIN` is
+  the smallest face in px.
+- **A subject body detection cannot follow** (a speaker seen over a seated audience, where only head and shoulders
+  clear the heads in front; one person in a group):
+
+  ```sh
+  FROM=12 mv 'edit:facetrack[source/A.MOV,analysis/A.face.json]'                       # lists the faces at 12 s with their seed
+  SEED=0.51,0.47 FROM=12 TO=95 mv 'edit:facetrack[source/A.MOV,analysis/A.face.json]'  # follows that face
+  ```
+
+  The track is in **frame space**: render the clip with `stabilize: 0`. Its box is the face grown to a
+  head-and-shoulders bust (2.6 × the face width, 3 × its height), so camera `fit` means bust height / crop height and
+  the default anchor sits near the eyes. `STEP` (0.5 s) is the sampling interval, `REACH` how far the face may move
+  between samples; `gaps` in the result counts samples where it was lost (the camera holds through them).
+
+## Colour continuity
+
+`edit:tone[edit/edl.json,output/draft.mp4]` samples the middle frame of every clip in a rendered video and reports
+its mean RGB, warmth (R − B, 0–255) and luma against the median of the four nearest clips. Clips further than
+`THRESHOLD` (15) are listed as `cold` or `warm`, worst first.
+
+- It finds the shot that reads blue between two warm ones: the same room filmed from another angle, a phone that
+  rebalanced mid-event. Give that clip its own grade (`temperature` below 6500 warms, above cools) and compare stills.
+- A real change of scene is listed too. Read the list against the cut and decide by eye.
+- Run it on a draft or the clean master. Titles, inserts and effects tint the frame.
+- In a generator, keep grades by scene (`SCENE = { "IMG_1803" => :vows_wide, ... }` over a few named grades) rather than
+  one per clip, so every use of a shot gets the same correction.
 
 ## Lessons
 

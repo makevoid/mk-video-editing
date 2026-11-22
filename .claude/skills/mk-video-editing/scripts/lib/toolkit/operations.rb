@@ -36,6 +36,7 @@ module Toolkit
       "media:montage" => "Labeled review sheet of images [out.jpg,columns,width,img1,img2,...] (local)",
       "media:concat" => "Concatenate unrelated clips [out.mp4,a.mp4,b.mp4,...]",
       "media:mux" => "Replace audio [video,audio,out.mp4]",
+      "image:key" => "Cut art on a flat key colour out to an RGBA PNG: [in,out.png]; KEY=ff00ff (default: the border colour) LO HI TRIM=1 (local)",
       "media:youtube" => "4K delivery [video,out.mp4] (local encode only)",
       "media:twitter" => "X/Twitter upload encode for any video [video,out.mp4]: fit 16:9/9:16/1:1 box, <=60 fps, H.264 High yuv420p BT.709, closed 1 s GOPs, AAC-LC, faststart; CRF (16), MAX_MBPS (24, X max 25), TUNE (e.g. animation) optional; reports free/Premium fit",
       "media:faststart" => "Lossless upload copy [video,out.mp4]: streams copied, moov moved to the front (no re-encode)",
@@ -44,12 +45,15 @@ module Toolkit
       "vfx:stills" => "Preview cued VFX frames [0,24,...]; VFX=name",
       "vfx:clip" => "Render VFX interval [from_frame,to_frame]; VFX=name",
       "vfx:render" => "Render complete VFX version; VFX=name, JOBS parallel chunks (default 1)",
-      "sfx:gen" => "Synthesize/cache the sounds of an SFX cue sheet (synth:/tone: free; prompt: Stable Audio via Fal, paid); SFX=name",
+      "sfx:gen" => "Synthesize/cache the sounds of an SFX cue sheet (synth:/tone: free; prompt: ElevenLabs Sound Effects v3 via Fal, or Stable Audio with model: stable, paid); SFX=name",
       "sfx:mix" => "Mix cued SFX onto a rendered video (local); SFX=name",
       "test" => "Run RSpec suite; PROFILE=all|core|media|swift",
       "edit:build" => "Build the native Swift footage editor medit (macOS 14+)",
       "edit:analyze" => "Analyze a source: [source,out.json] stabilization path, flicker tiles, color stats, Vision people; REGION=x0,y0,x1,y1 (stabilization) DETECT_REGION=x0,y0,x1,y1 (stage crop for small speakers) DETECT_EVERY=0.1 FROM/TO optional",
       "edit:track" => "Speaker track from an analysis: [analysis.json,out.json] SEED=x,y STAGE=ymin,ymax SIZE=hmin,hmax optional; SPACE=frame for clips rendered with stabilize 0",
+      "edit:faces" => "Face boxes of stills (Vision, tiled for small faces): [out.json,image...]; TILES=3 MIN=40 (px); CROPS=dir writes a padded crop per face. Only when the brief needs faces",
+      "edit:facetrack" => "Subject track from face detections when edit:track cannot follow the subject, for clips rendered with stabilize 0: [source,out.track.json]; SEED=x,y (omit: list the faces of the first frame) FROM TO STEP=0.5 TILES=4 MIN=45 REACH=0.05",
+      "edit:tone" => "Colour continuity of a rendered EDL: [edl.json,video] mean RGB, warmth (R-B) and luma of each clip against its neighbours, cold/warm outliers listed worst first; THRESHOLD=15",
       "edit:stats" => "Exposure/color/flicker summary of an analysis: [analysis.json,from,to]",
       "edit:transcribe" => "Local word transcript of every source: [out_dir,source...] (mlx-whisper; free); VERBATIM=1 keeps fillers (um, uh) for speech:flow",
       "edit:stills" => "Review stills of an EDL: [edl.json,out_dir,t1,t2,...]; DEBUG=1 adds crop/subject overlays on the full frame",
@@ -61,7 +65,7 @@ module Toolkit
       "speech:flow" => "Fillers, hums, repeats, false starts, unnatural pauses with proposed cuts: [transcript.json,audio.wav,out.json] (+ out.txt)",
       "speech:mix" => "Timeline audio of an EDL (clips, sounds, ducked music) normalized: [edl.json,out.wav]; LUFS=-16 TP=-1.5",
       "speech:loudnorm" => "Two-pass loudness normalization: [in,out.wav]; LUFS=-16 TP=-1.5",
-      "voice:tts" => "Narration line with Fal ElevenLabs (paid; explicit request only): [text_file,out.mp3]; VOICE=Brian SPEED STABILITY STYLE; MODEL=v4 for Eleven v4",
+      "voice:tts" => "Narration line with Fal ElevenLabs (paid; explicit request only): [text_file,out.mp3]; VOICE=Brian SPEED STABILITY STYLE; MODEL=v4 for Eleven v4; TTS_LANGUAGE=it pins the language (ISO 639-1)",
       "music:score" => "Instrumental background score with Fal ElevenLabs Music v2.5 (paid; explicit request only): [prompt_file,out.mp3,seconds]"
     }.freeze
     # Disfluent prompt: Whisper imitates its style and writes the fillers it normally drops.
@@ -131,6 +135,9 @@ module Toolkit
         emit Media::ImageMagick.new.board(imgs.map { |i| [i, File.basename(i, ".*")] }, a[0], tile: "#{cols}x", width: Integer(a[2]))
       when "media:concat" then required(a, 2); emit ff.concat_videos(a.drop(1), a[0])
       when "media:mux" then required(a, 3); emit ff.mux(*a, shortest: false)
+      when "image:key"
+        required(a, 2)
+        emit py.chroma_key(a[0], a[1], key: ENV["KEY"], lo: Float(ENV["LO"] || 0.18), hi: Float(ENV["HI"] || 0.42), trim: ENV["TRIM"] == "1")
       when "media:youtube" then required(a, 2); emit ff.youtube_4k(*a)
       when "media:twitter"
         required(a, 2)
@@ -152,6 +159,16 @@ module Toolkit
         pair = ->(k, d) { ENV[k]&.split(",")&.map { |v| Float(v) } || d }
         emit Media::Edit.new.track(a[0], a[1], seed: ENV["SEED"], stage: pair.("STAGE", [0.12, 0.85]), size: pair.("SIZE", [0.06, 0.75]),
                                          space: ENV["SPACE"] || "world")
+      when "edit:faces"
+        required(a, 2); edit = Media::Edit.new
+        found = edit.faces(a.drop(1), tiles: Integer(ENV["TILES"] || 3), min: Integer(ENV["MIN"] || 40))
+        FileUtils.mkdir_p(File.dirname(a[0])); File.write(a[0], JSON.pretty_generate(found))
+        emit({ out: a[0], faces: found.transform_values(&:size), crops: ENV["CROPS"] && edit.face_crops(found, ENV["CROPS"]) }.compact)
+      when "edit:facetrack"
+        required(a, 2)
+        emit Media::Edit.new.face_track(a[0], a[1], seed: ENV["SEED"], from: Float(ENV["FROM"] || 0), to: ENV["TO"]&.then { |v| Float(v) }, step: Float(ENV["STEP"] || 0.5),
+                                        tiles: Integer(ENV["TILES"] || 4), min: Integer(ENV["MIN"] || 45), reach: Float(ENV["REACH"] || 0.05))
+      when "edit:tone" then required(a, 2); emit Media::Edit.new.tone(a[0], a[1], threshold: Float(ENV["THRESHOLD"] || 15))
       when "edit:stats" then required(a, 1); emit Media::Edit.new.stats(a[0], from: a[1]&.then { |v| Float(v) }, to: a[2]&.then { |v| Float(v) })
       when "edit:transcribe"
         required(a, 2); FileUtils.mkdir_p(a[0])
@@ -185,9 +202,9 @@ module Toolkit
       when "speech:loudnorm" then required(a, 2); emit Media::Speech.new.loudnorm(a[0], a[1], lufs: Float(ENV["LUFS"] || -16), tp: Float(ENV["TP"] || -1.5))
       when "voice:tts"
         required(a, 2); c = Fal::Client.new
-        opts = { voice: ENV["VOICE"], speed: ENV["SPEED"]&.then { |v| Float(v) }, stability: ENV["STABILITY"]&.then { |v| Float(v) }, style: ENV["STYLE"]&.then { |v| Float(v) } }.compact
+        opts = { voice: ENV["VOICE"], speed: ENV["SPEED"]&.then { |v| Float(v) }, stability: ENV["STABILITY"]&.then { |v| Float(v) }, style: ENV["STYLE"]&.then { |v| Float(v) }, language_code: ENV["TTS_LANGUAGE"] }.compact
         if ENV["MODEL"] == "v4"
-          opts = opts.slice(:voice, :stability)
+          opts = opts.slice(:voice, :stability, :language_code)
           result = Fal::Models::ElevenV4Tts.new(client: c).speak(text: File.read(a[0]).strip, **opts)
         else
           result = Fal::Models::ElevenTts.new(client: c).speak(text: File.read(a[0]).strip, **opts)

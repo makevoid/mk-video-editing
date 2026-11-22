@@ -21,12 +21,12 @@ mk-video-editing/
       toolkit/                   operations (task bodies), initializer, MCP server, fonts
       workflow/                  plan approval, dependency waves, worker journal
       media/                     services: edit (medit), speech, cuts, graphics, anim, vfx, sfx, guard, ffmpeg, python…
-      fal/                       queue client, schemas, ElevenLabs TTS/Music and Stable Audio SFX adapters
+      fal/                       queue client, schemas, ElevenLabs TTS/Music/Sound Effects and Stable Audio SFX adapters
     tools/
       edit/                      medit: Swift footage editor (analysis, virtual camera, deflicker, grade, render)
       graphics/                  MotionGraphics library + mgraphics CLI (titles, SoundSynth); examples/ title templates
       vfx/                       mvfx: Core Image + Metal effects on rendered video
-      python/                    transcription, speech flow, Demucs stems, beats/energy, cut detection, SFX mix
+      python/                    transcription, speech flow, Demucs stems, beats/energy, cut detection, SFX mix, chroma key
     spec/                        RSpec contracts and end-to-end tests
 ```
 
@@ -57,6 +57,9 @@ The full reference is in [footage-editing.md](footage-editing.md).
 | `edit:analyze[source,out.json]` | Stabilization path, flicker tiles, color stats, Vision people; `REGION`, `DETECT_REGION`, `DETECT_EVERY`, `FROM`/`TO` |
 | `edit:track[analysis,out.json]` | Speaker track; `SEED`, `STAGE`, `SIZE`, `SPACE=frame` |
 | `edit:stats[analysis,from,to]` | Exposure/color/flicker summary |
+| `edit:faces[out.json,image…]` | Not a default step ([when to use](footage-editing.md#faces)). Face boxes of stills (Vision, tiled so small faces in 4K wides are found); `TILES`, `MIN` px, `CROPS=dir` writes a padded crop per face |
+| `edit:facetrack[source,out.track.json]` | Only when `edit:track` cannot follow the subject. Frame-space subject track from face detections, for `stabilize: 0` clips; without `SEED=x,y` it lists the faces of the first frame; `FROM`/`TO`, `STEP`, `TILES`, `MIN`, `REACH` |
+| `edit:tone[edl,video]` | Mean RGB, warmth (R−B) and luma of each clip in a rendered video against its neighbours; cold/warm outliers worst first; `THRESHOLD` |
 | `edit:stills[edl,dir,t…]` | Review stills; `DEBUG=1` adds crop/subject/safe outlines on the full frame |
 | `edit:sheet[edl,out.jpg,every_s]` | Contact sheet of the timeline |
 | `edit:preview[edl,out.mp4,from,to]` | Half-res draft of a range; `SCALE`, `JOBS` |
@@ -70,7 +73,7 @@ The full reference is in [footage-editing.md](footage-editing.md).
 | `speech:flow[transcript,audio,out.json]` | Fillers, hums, repeats, false starts and pauses with proposed cuts; writes `out.txt` to read |
 | `speech:mix[edl,out.wav]` | Timeline mix: clip audio, crossfades, `audio_duck` / `duck_clips`, `sounds`, ducked `music` (sidechain or `duck.mode: envelope`), two-pass loudnorm (`LUFS`, `TP`) |
 | `speech:measure[path…]`, `speech:loudnorm[in,out.wav]` | Loudness/noise report; standalone normalization |
-| `voice:tts[text.txt,out.mp3]` | Narration via Fal ElevenLabs (paid, approved plans only); `VOICE`, `SPEED`, `STABILITY`, `STYLE`, `MODEL=v4` |
+| `voice:tts[text.txt,out.mp3]` | Narration via Fal ElevenLabs (paid, approved plans only); `VOICE`, `SPEED`, `STABILITY`, `STYLE`, `MODEL=v4`, `TTS_LANGUAGE=it` (ISO 639-1; pins the language) |
 | `audio:transcribe_local[audio,out.json,from,seconds]` | mlx-whisper on any audio range |
 | `media:stems_local[audio,out_dir,from,seconds]` | Local Demucs: vocals, no_vocals, drums, bass, other |
 
@@ -96,7 +99,8 @@ The recipes are in [finishing.md](finishing.md).
 | --- | --- |
 | `music:score[prompt.txt,out.mp3,seconds]` | Instrumental bed via Fal ElevenLabs Music v2.5 (paid, approved plans only) |
 | `audio:analyze[audio,out_dir]` | `beats.json` + `energy.json`, for timing titles or cuts to music |
-| `sfx:gen`, `sfx:mix` | `SFX=name`: synthesize the sounds in `prompts/<name>/sfx.yml`, then mix them on their cues |
+| `sfx:gen`, `sfx:mix` | `SFX=name`: synthesize or generate the sounds in `prompts/<name>/sfx.yml` (`synth:`/`tone:` free; `prompt:` ElevenLabs Sound Effects v3, paid), then mix them on their cues |
+| `image:key[in,out.png]` | Cut art on a flat key colour out to an RGBA PNG; `KEY` (default: the border colour), `LO`, `HI`, `TRIM=1` |
 | `vfx:analyze`, `vfx:stills[f…]`, `vfx:clip[from,to]`, `vfx:render` | `VFX=name`: cue analysis, stills, interval, full render from `prompts/<name>/cues.yml` |
 | `media:cuts[video,out.json]` | Picture cut detection |
 
@@ -137,6 +141,6 @@ Paid tasks check the approval and fail if `docs/PLAN.md` changed after it was re
 
 ## Fal schemas
 
-`openapi:fetch` saves the current input schemas of the bundled Fal endpoints (ElevenLabs TTS v2/v4, ElevenLabs Music, Stable Audio SFX) under `specs/`, and `openapi:summary` prints them. Requests are validated against a saved schema before submission. Identical requests resume from their receipt in `output/requests/`; `NEW_REQUEST=1` forces a fresh, paid request.
+`openapi:fetch` saves the current input schemas of the bundled Fal endpoints (ElevenLabs TTS v2/v4, ElevenLabs Music, ElevenLabs Sound Effects v3, Stable Audio SFX) under `specs/`, and `openapi:summary` prints them. Requests are validated against a saved schema before submission. Identical requests resume from their receipt in `output/requests/`; `NEW_REQUEST=1` forces a fresh, paid request.
 
 To add a capability, put a method on a service under `lib/media/`, add a task line to `Toolkit::Operations::TASKS` and its `call` branch, and add a spec.

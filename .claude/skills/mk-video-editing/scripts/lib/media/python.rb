@@ -44,6 +44,16 @@ module Media
                      "python", File.join(SCRIPTS, "speech_flow.py"), transcript, audio, out, quiet: true).lines.last)
     end
 
+    # Cuts art on a flat key colour out to an RGBA PNG (tools/python/chromakey.py). key: "ff00ff" (nil: the border's median
+    # colour); lo/hi: chroma distance where alpha starts and is full; trim: crop to the opaque bounding box.
+    def chroma_key(src, out, key: nil, lo: 0.18, hi: 0.42, trim: false)
+      args = [src, out, "--lo", lo.to_s, "--hi", hi.to_s]
+      args += ["--key", key.to_s.delete_prefix("#")] if key
+      args << "--trim" if trim
+      FileUtils.mkdir_p(File.dirname(out))
+      call("chromakey.py", *args)
+    end
+
     # RMS loudness + vocal-band energy per window, for a mono wav.
     def audio_energy(wav, window: 0.5)
       call("audio_energy.py", wav, window.to_s)

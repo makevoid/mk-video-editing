@@ -42,7 +42,7 @@ The structure of a talk edit still comes from what is said; music never decides 
 - Re-transcribe the mix around every `at` to catch words masked by the bed.
 - Listen to the transitions into and out of narration.
 
-## Sound effects (procedural, free)
+## Sound effects
 
 For two or three effects, render each with `mgraphics --sfx out.wav --spec '{"synth":"whoosh","duration":0.7}'` and add it to the EDL `sounds` (`{source, at, gain_db}`), so `speech:mix` levels it with everything else. For more effects, use a cue sheet instead. Use effects sparingly on titles and transitions: a soft whoosh under a lower third sliding in, a tick on a counter, an impact on the end card. Write `prompts/<name>/sfx.yml` and run the mix on a rendered video:
 
@@ -70,7 +70,42 @@ SFX=<name> mv sfx:mix    # mix them on their cues
 - **`synth:`** is the Swift `SoundSynth`. Its types are whoosh, riser, reverse, impact, subdrop, tick, type, zap, glitch and shimmer. Each takes `duration`, `seed` and its own knobs (frequencies, `peak`, `pan`, `q`). It is deterministic and cached by its settings.
 - **`at`** is where the sound starts, after its leading silence is trimmed. To crest on an event, start a whoosh at `event - peak_at` (the cache sidecar records `peak_at`) and a riser or reverse at `event - duration`.
 - **Levels:** keep effects subordinate to speech, with `rel_db` around −10 to −16 under dialogue. The mix caps gain and peak-limits.
-- **`prompt:`** sounds call Stable Audio through Fal (paid). Use them only on request and with approval.
+- **`prompt:`** sounds are generated from a description (paid: only on request and with approval). The default model is
+  **ElevenLabs Sound Effects v3** through Fal:
+
+  ```yaml
+  sounds:
+    cork:    {prompt: "A champagne cork popping from a bottle, then soft fizzing bubbles. Clean, festive, no voices, no music.", duration: 3.0}
+    scooter: {prompt: "A small vintage scooter passing left to right, light putt-putt engine, fading into the distance.", duration: 5.0, influence: 0.5}
+    hum:     {prompt: "low electrical hum", model: stable, duration: 4, seed: 7}    # Stable Audio: seeded, repeatable
+  ```
+
+  - Describe one sound, its character and what must be absent ("no impact, no music, no voices"). The description is
+    at most 450 characters; `duration` is 0.5–30 s (omit it and the model picks); `influence` 0–1 makes the result
+    more literal (default 0.4).
+  - The endpoint has no seed. A sound is cached by its description and settings; to hear another version of the same
+    description, raise `take:` (each take is a new paid request).
+  - `model: stable` on a sound, or `model: stable` at the top of the sheet, uses Stable Audio instead (`seed`, `negative`).
+  - Use described sounds for things the synth cannot make (a cork, glasses, paper, an engine); keep `synth:` for
+    whooshes, risers, ticks and impacts.
+- **Listen before delivering.** Levels and placement can be checked from the mix report; whether a generated sound is
+  the right sound cannot. Say so in `docs/REVIEW.md` when nobody has listened.
+- **Cue sheets from the timeline.** When the cut can still be retimed, write `sfx.yml` and `cues.yml` from a script
+  (`edit/build_finish.rb`) that reads the generator's `edit/timing.json` and the title `windows.json`, so every cue
+  follows the picture: a whoosh at `windows["t02"][0] - 0.25`, a flash at the mark of the kiss.
+
+## Art on a key colour
+
+Drawn or generated art for a title scene (flowers around a card, a logo, a scan) is easiest to make on a flat
+background. `image:key[in.png,out.png]` cuts it out to an RGBA PNG: it takes the key from the border unless `KEY` is
+set, removes the key from edge pixels and its remaining tint from the art; `TRIM=1` crops to the subject. Use the PNG as
+an `image` node in the scene.
+
+- From an image model, ask for an **opaque, flat key colour** far in hue from the art (magenta behind white flowers and
+  green leaves) and key it here. Asking the model for transparency returns soft, speckled mattes.
+- Art that must not be cut by the frame should not touch the image edges; say so in its prompt and check the cut-out
+  over a plain colour, not over a frame that already contains an older version.
+- Record in `docs/REVIEW.md` everything composited that the footage does not contain.
 
 ## VFX (Core Image + Metal, local)
 
