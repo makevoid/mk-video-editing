@@ -1,6 +1,6 @@
 {
   "name": "mk-video-editing",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "license": "MIT",
   "description": "Edit camera and phone footage into finished videos on macOS (talks, vlogs, interviews, podcasts, tutorials, product demos, events): transcript-driven selects, a tracking virtual camera, HDR to SDR, deflicker, color matching, dialogue cleanup and native Swift titles.",
   "author": {
