@@ -50,6 +50,23 @@ RSpec.describe "Skill contracts and Ruby entry", :core do
     expect(File.exist?("SHOULD_NOT_EXIST")).to be(false)
   end
 
+  it "reads UTF-8 scene text and accepts Unicode paths/arguments through the CLI under LANG=C" do
+    project = file("project café")
+    FileUtils.mkdir_p(project)
+    FileUtils.cp(File.join(RT, "Gemfile"), project)
+    FileUtils.cp(File.join(RT, "Gemfile.lock"), project)
+    json(File.join(project, "scene.json"), text: "01 · ₿ café 音楽")
+    File.write(File.join(project, "Rakefile"), <<~'RUBY')
+      require "json"
+      task :check, [:title] do |_, args|
+        puts JSON.generate(text: JSON.parse(File.read("scene.json"))["text"], title: args[:title], cwd: Dir.pwd)
+      end
+    RUBY
+    out, err, status = cli("--project", project, "check[· café]", env: {"LC_ALL" => "C", "LANG" => "C", "RUBYOPT" => "-EUS-ASCII"})
+    expect(status.success?).to be(true), err
+    expect(JSON.parse(out)).to eq("text" => "01 · ₿ café 音楽", "title" => "· café", "cwd" => project)
+  end
+
   ["clip.mov", "CLIP.MOV"].each do |second_name|
     it "rejects colliding source names (clip.mov and #{second_name}) before creating a project" do
       sources = [file("camera_a/clip.mov"), file("camera_b/#{second_name}")]

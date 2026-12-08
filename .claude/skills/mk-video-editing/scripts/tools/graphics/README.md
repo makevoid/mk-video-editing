@@ -115,7 +115,7 @@ Tracks have the form `"x": [[0, 100], [2, 800, "outCubic"]]`. Times must strictl
 | rect, square | width, height (rect), radius (corner rounding) |
 | circle, ellipse | radius (circle), width/height (ellipse) |
 | point | strokeWidth (diameter), fill |
-| line, triangle, quad, polygon | points: `[[x,y],...]`; polygon accepts closed |
+| line, triangle, quad, polygon | points: `[[x,y],...]`; `line` requires exactly two points. For an open polyline use `polygon` with `"closed": false` |
 | spline | points (Catmull–Rom interpolation) |
 | path | commands: `["M",x,y]`, `["L",x,y]`, `["Q",cx,cy,x,y]`, `["C",c1x,c1y,c2x,c2y,x,y]`, `["Z"]`; use multiple M commands for contours (logos) |
 | arc | radius, arcStart, arcEnd, arcMode (open, chord, pie) |
@@ -132,7 +132,7 @@ Tracks have the form `"x": [[0, 100], [2, 800, "outCubic"]]`. Times must strictl
 
 All shape nodes accept:
 - `fill`/`stroke` (hex, or null to disable), `strokeWidth`, `dash`, `evenOdd`;
-- `gradient`: linear (`colors`, `from`, `to`) or radial (`colors`, `center`, `radius`);
+- `gradient`: linear (`colors`, `from`, `to`) or radial (`colors`, `center`, `radius`); the keys select the kind, so do not add a `type` key;
 - `trimStart`/`trimEnd`;
 - hand-drawn line boil: `boil`, `boilRate`, `seed`.
 

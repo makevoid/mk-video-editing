@@ -1,4 +1,10 @@
 #!/usr/bin/env ruby
+# Project text and tool JSON are UTF-8, including in launchd/agent shells with LANG=C.
+Encoding.default_external = Encoding::UTF_8
+Encoding.default_internal = nil
+ARGV.map! { |arg| arg.dup.force_encoding(Encoding::UTF_8) }
+$stdout.set_encoding(Encoding::UTF_8)
+$stderr.set_encoding(Encoding::UTF_8)
 if Gem::Version.new(RUBY_VERSION) < Gem::Version.new("3.2")
   abort "mk-video-editing needs Ruby 3.2+ (this is #{RUBY_VERSION} at #{RbConfig.ruby}).\n" \
         "Install it with `brew install ruby` and put Homebrew's Ruby first in PATH:\n" \

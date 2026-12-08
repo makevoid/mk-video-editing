@@ -68,7 +68,14 @@ struct Options {
         } else { writer = nil }
         let start = ProcessInfo.processInfo.systemUptime
         // Decoded source frames an echo cue may read again: only as many as the longest echo reaches (each holds a decoder buffer).
-        let reach = Int((Double(cues.filter { $0.fx == "echo" }.map { max(1,min($0.n ?? 4,12))*max(1,$0.hold ?? 1) }.max() ?? 0)*fps/24).rounded(.up))
+        var longestEcho: Int = 0
+        for cue in cues where cue.fx == "echo" {
+            let count: Int = max(1, min(cue.n ?? 4, 12))
+            let hold: Int = max(1, cue.hold ?? 1)
+            longestEcho = max(longestEcho, count * hold)
+        }
+        let reachFrames: Double = Double(longestEcho) * fps / 24.0
+        let reach = Int(reachFrames.rounded(.up))
         // Seek: a chunk (--from) or a sparse still decodes from just before its first frame (and the echo ghosts behind it).
         let source = try await VideoSource(url:url,start:max(0,Double(wanted.min()! - reach - 2)/fps))
         var recent: [Int:CIImage] = [:]

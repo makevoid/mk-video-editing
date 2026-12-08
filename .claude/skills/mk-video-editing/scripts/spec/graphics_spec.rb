@@ -1,6 +1,14 @@
 require_relative "spec_helper"
 
 RSpec.describe Media::Graphics, :core do
+  it "decodes UTF-8 measurement JSON even when subprocess output has a US-ASCII encoding" do
+    service = described_class.new
+    allow(service).to receive(:ensure_built)
+    output = JSON.generate([{text: "01 · ₿ café", width: 123.5}]).force_encoding(Encoding::US_ASCII).freeze
+    allow(service).to receive(:run).and_return(output)
+    expect(service.measure([{text: "01 · ₿ café"}])).to eq([123.5])
+  end
+
   it "routes JSON scenes through Swift with cue files and sparse frames" do
     service = Media::Anim.new
     allow(service).to receive(:build)
@@ -58,6 +66,18 @@ RSpec.describe Media::Graphics, :core do
 end
 
 RSpec.describe "Native graphics package", :swift do
+  it "measures Unicode titles from a library caller with a US-ASCII default encoding" do
+    script = <<~RUBY
+      # encoding: UTF-8
+      require #{File.join(RT, "lib/media/titles").inspect}
+      abort "Expected US-ASCII" unless Encoding.default_external == Encoding::US_ASCII
+      puts Media::Titles.width("01 · ₿ café 音楽", 40)
+    RUBY
+    out, err, status = Open3.capture3({"LANG" => "C", "LC_ALL" => "C"}, RbConfig.ruby, "-EUS-ASCII", "-e", script)
+    expect(status.success?).to be(true), err
+    expect(Float(out)).to be > 0
+  end
+
   it "measures text with Core Text and renders named windows of a scene as separate alpha movies" do
     stdout, err, status = cli("graphics:measure[AvenirNext-Bold,40,3]", env: { "TEXT" => "SPEAKER NAME, [ROLE]" })
     expect(status.success?).to be(true), err

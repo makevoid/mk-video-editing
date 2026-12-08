@@ -148,6 +148,16 @@ final class GraphicsTests: XCTestCase {
         XCTAssertEqual(Easing.inExpo.evaluate(0.3),1-Easing.outExpo.evaluate(0.7),accuracy:1e-12)
         XCTAssertNotNil(Easing(rawValue:"inExpo"))
     }
+    func testQuadraticFlatteningPreservesEndpointsMidpointAndClosure() {
+        let path = Path().move(0,0).quadratic(CGPoint(x:10,y:20),CGPoint(x:20,y:0))
+        let line = path.flattened(steps:2)[0]
+        XCTAssertEqual(line.points,[CGPoint(x:0,y:0),CGPoint(x:10,y:10),CGPoint(x:20,y:0)])
+        XCTAssertFalse(line.closed)
+        path.line(0,0).close()
+        let closed = path.flattened(steps:2)[0]
+        XCTAssertTrue(closed.closed)
+        XCTAssertEqual(closed.points,line.points)
+    }
     func testTrimDrawsOnlyThePartialOutlineAndBoilIsDeterministic() throws {
         let line = ShapeNode(.polygon([CGPoint(x:0,y:8),CGPoint(x:64,y:8)],closed:false),style:Style(fill:nil,stroke:.white,lineWidth:4))
         line.tracks["trimEnd"] = try Track([Keyframe(0,0),Keyframe(1,1)])

@@ -64,10 +64,16 @@ public enum SoundSynth {
         case "reverse":
             let bright = svf(noise(),[Double](repeating:5500,count:n),q:0.7,mode:.high)
             let phases = (0..<3).map { _ in rng.next()*2 * .pi }
-            let x: [Double] = Array((0..<n).map { i -> Double in
-                let shimmer = zip([6100.0,7330,8870],phases).map { sin(2 * .pi*$0*t[i]+$1) }.reduce(0,+)*0.05*exp(-t[i]/0.3)
-                return bright[i]*exp(-t[i]/(last*0.28))+shimmer
-            }.reversed())
+            let freqs: [Double] = [6100.0, 7330.0, 8870.0]
+            let forward: [Double] = (0..<n).map { (i: Int) -> Double in
+                let ti: Double = t[i]
+                var sum: Double = 0
+                for k in freqs.indices { sum += sin(2.0 * Double.pi * freqs[k] * ti + phases[k]) }
+                let shimmer: Double = sum * 0.05 * exp(-ti / 0.3)
+                let body: Double = bright[i] * exp(-ti / (last * 0.28))
+                return body + shimmer
+            }
+            let x: [Double] = Array(forward.reversed())
             l = x; r = (0..<n).map { x[($0-37+n)%n] }
         case "impact":
             let f0 = try num("freq",50), ph = phase(t.map { f0+f0*2.5*exp(-$0/0.035) })

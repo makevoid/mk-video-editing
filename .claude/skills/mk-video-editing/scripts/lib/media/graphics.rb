@@ -64,7 +64,9 @@ module Media
     # per-character estimate.
     def measure(items)
       ensure_built
-      JSON.parse(run(BIN, "--measure", JSON.generate(items), quiet: true)).map { |m| m.fetch("width") }
+      # mgraphics emits UTF-8 regardless of the caller's locale (also used outside mv.rb).
+      output = run(BIN, "--measure", JSON.generate(items), quiet: true).dup.force_encoding(Encoding::UTF_8)
+      JSON.parse(output).map { |m| m.fetch("width") }
     end
 
     # Fast draft of a time range for iterating: 1x (no supersampling), 30 fps, seconds from...to of the scene's clock (times stay

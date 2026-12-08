@@ -12,24 +12,34 @@ public struct Polyline {
 }
 
 extension Path {
+    private static func quadPoint(_ a: CGPoint, _ c: CGPoint, _ b: CGPoint, t: Double) -> CGPoint {
+        let tt = CGFloat(t), u: CGFloat = 1 - tt
+        let w0: CGFloat = u * u, w1: CGFloat = 2 * u * tt, w2: CGFloat = tt * tt
+        let x: CGFloat = w0 * a.x + w1 * c.x + w2 * b.x
+        let y: CGFloat = w0 * a.y + w1 * c.y + w2 * b.y
+        return CGPoint(x: x, y: y)
+    }
+
     /// Curves are subdivided uniformly; `steps` per curve trades accuracy for per-frame cost.
     public func flattened(steps: Int = 16) -> [Polyline] {
         var out: [Polyline] = [], current: [CGPoint] = []
         func flush(closed: Bool) { if current.count > 1 { out.append(Polyline(points:current,closed:closed)) }; current = [] }
-        cgPath.applyWithBlock { element in
+        cgPath.applyWithBlock { (element: UnsafePointer<CGPathElement>) -> Void in
             let e = element.pointee, p = e.points
             switch e.type {
             case .moveToPoint: flush(closed:false); current = [p[0]]
             case .addLineToPoint: current.append(p[0])
             case .addQuadCurveToPoint:
                 let a = current.last ?? p[0]
-                for i in 1...steps { let t = Double(i)/Double(steps), u = 1-t
-                    current.append(CGPoint(x:u*u*a.x+2*u*t*p[0].x+t*t*p[1].x,y:u*u*a.y+2*u*t*p[0].y+t*t*p[1].y)) }
+                for i in 1...steps { current.append(Path.quadPoint(a,p[0],p[1],t:Double(i)/Double(steps))) }
             case .addCurveToPoint:
                 let a = current.last ?? p[0]
                 for i in 1...steps { current.append(Path.bezierPoint(a,p[0],p[1],p[2],t:Double(i)/Double(steps))) }
             case .closeSubpath:
-                if let first = current.first, let last = current.last, hypot(last.x-first.x,last.y-first.y) < 1e-6 { current.removeLast() }
+                if let first = current.first, let last = current.last {
+                    let dx: CGFloat = last.x - first.x, dy: CGFloat = last.y - first.y
+                    if hypot(dx, dy) < 1e-6 { current.removeLast() }
+                }
                 flush(closed:true)
             @unknown default: break
             }
